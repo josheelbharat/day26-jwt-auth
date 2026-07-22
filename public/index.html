@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Day 26 — JWT Auth Tester</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{--p:#1D9E75;--d:#1A1A2E;--g:#6B7280;--l:#F8FAFC;--b:#E5E7EB;--c:#1E1E2E;}
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{font-family:'Poppins',sans-serif;background:var(--l);color:#0D0D0D;}
+  header{background:var(--d);padding:14px 28px;display:flex;justify-content:space-between;align-items:center;}
+  header h1{color:#fff;font-size:17px;font-weight:700;}
+  .hb{background:var(--p);color:#fff;font-size:11px;font-weight:700;padding:4px 12px;border-radius:50px;}
+  .layout{display:grid;grid-template-columns:240px 1fr;min-height:calc(100vh - 52px);}
+  aside{background:#fff;border-right:1px solid var(--b);padding:14px;}
+  .eb{display:flex;gap:7px;align-items:center;width:100%;padding:8px 10px;background:none;border:1px solid var(--b);border-radius:7px;font-size:12px;cursor:pointer;margin-bottom:5px;text-align:left;}
+  .eb:hover{border-color:var(--p);background:var(--l);}
+  .eb.active{background:#E1F5EE;border-color:var(--p);font-weight:600;}
+  .m{font-family:'Fira Code',monospace;font-size:9px;font-weight:800;padding:2px 6px;border-radius:4px;}
+  .POST{background:#E6F1FB;color:#185FA5;} .GET{background:#E1F5EE;color:#1D9E75;}
+  main{padding:20px;display:flex;flex-direction:column;gap:16px;}
+  .card{background:#fff;border:1px solid var(--b);border-radius:12px;padding:20px;}
+  .row{display:flex;gap:8px;margin-bottom:10px;}
+  input,select{padding:8px 11px;border:2px solid var(--b);border-radius:7px;font-family:inherit;font-size:13px;flex:1;}
+  textarea{width:100%;min-height:90px;padding:10px;border:2px solid var(--b);border-radius:7px;font-family:'Fira Code',monospace;font-size:12px;margin-bottom:10px;}
+  .btn{padding:8px 18px;background:var(--p);color:#fff;border:none;border-radius:7px;font-weight:700;cursor:pointer;}
+  pre{background:var(--c);padding:14px;font-family:'Fira Code',monospace;font-size:11.5px;color:#CDD6F4;overflow:auto;max-height:380px;border-radius:8px;white-space:pre-wrap;}
+  .tokbox{font-family:'Fira Code',monospace;font-size:10px;background:var(--l);padding:8px;border-radius:6px;word-break:break-all;margin-top:6px;color:var(--g);}
+</style>
+</head>
+<body>
+<header>
+  <h1>🔐 Day 26 — JWT Auth Tester</h1>
+  <span class="hb">auth_db · MySQL</span>
+</header>
+<div class="layout">
+  <aside>
+    <button class="eb" onclick="load('POST','/api/auth/register','{\n  &quot;name&quot;:&quot;Test User&quot;,\n  &quot;email&quot;:&quot;test@example.com&quot;,\n  &quot;password&quot;:&quot;password123&quot;\n}')"><span class="m POST">POST</span>register</button>
+    <button class="eb" onclick="load('POST','/api/auth/login','{\n  &quot;email&quot;:&quot;jbofficials17@gmail.com&quot;,\n  &quot;password&quot;:&quot;password123&quot;\n}')"><span class="m POST">POST</span>login</button>
+    <button class="eb" onclick="load('GET','/api/auth/me','{}')"><span class="m GET">GET</span>me (protected)</button>
+    <button class="eb" onclick="loadRefresh()"><span class="m POST">POST</span>refresh</button>
+    <button class="eb" onclick="loadLogout()"><span class="m POST">POST</span>logout</button>
+  </aside>
+  <main>
+    <div class="card">
+      <h3 style="margin-bottom:12px;">Request</h3>
+      <div class="row">
+        <select id="method" style="flex:0 0 90px;"><option>GET</option><option>POST</option></select>
+        <input id="url" value="/api/auth/login">
+        <button class="btn" onclick="run()">▶ Send</button>
+      </div>
+      <textarea id="body">{}</textarea>
+      <div class="tokbox">Access token: <span id="atok">none</span></div>
+      <div class="tokbox">Refresh token: <span id="rtok">none</span></div>
+    </div>
+    <div class="card">
+      <h3 style="margin-bottom:12px;">Response</h3>
+      <pre id="res">// Click an endpoint</pre>
+    </div>
+  </main>
+</div>
+<script>
+  const BASE = 'http://localhost:3000'
+  let accessToken = null, refreshToken = null
+
+  function load(m,u,b){ document.getElementById('method').value=m; document.getElementById('url').value=u; document.getElementById('body').value=b.replace(/&quot;/g,'"') }
+  function loadRefresh(){ load('POST','/api/auth/refresh', JSON.stringify({refreshToken: refreshToken||'PASTE_REFRESH_TOKEN'}, null, 2)) }
+  function loadLogout(){ load('POST','/api/auth/logout', JSON.stringify({refreshToken: refreshToken||'PASTE_REFRESH_TOKEN'}, null, 2)) }
+
+  async function run() {
+    const method = document.getElementById('method').value
+    const url = document.getElementById('url').value
+    const bodyStr = document.getElementById('body').value
+    const opts = { method, headers:{'Content-Type':'application/json'} }
+    if (accessToken) opts.headers['Authorization'] = 'Bearer ' + accessToken
+    if (method === 'POST') { try { opts.body = JSON.stringify(JSON.parse(bodyStr)) } catch { opts.body = bodyStr } }
+
+    try {
+      const res = await fetch(BASE+url, opts)
+      const data = await res.json()
+      document.getElementById('res').textContent = JSON.stringify(data,null,2)
+      if (data?.data?.accessToken) { accessToken = data.data.accessToken; document.getElementById('atok').textContent = accessToken.slice(0,40)+'...' }
+      if (data?.data?.refreshToken) { refreshToken = data.data.refreshToken; document.getElementById('rtok').textContent = refreshToken.slice(0,40)+'...' }
+    } catch (err) {
+      document.getElementById('res').textContent = '// '+err.message+'\n// Run: node server.js'
+    }
+  }
+</script>
+</body>
+</html>
